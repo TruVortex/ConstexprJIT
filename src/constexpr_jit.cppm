@@ -10,10 +10,6 @@ export module constexpr_jit;
 
 export namespace jit {
 
-// =========================================================================
-// Core Data Structures
-// =========================================================================
-
 using NodeIndex = std::uint16_t;
 inline constexpr NodeIndex NullNode = 0xFFFF;
 
@@ -77,15 +73,7 @@ struct CompiledBinary {
     std::size_t relocation_count = 0;
 };
 
-// =========================================================================
-// Error Handling
-// =========================================================================
-
 enum class LexError { InvalidCharacter, MalformedNumber, BufferOverflow };
-
-// =========================================================================
-// Compile-Time Lexer / Tokenizer
-// =========================================================================
 
 class Lexer {
   public:
@@ -99,7 +87,6 @@ class Lexer {
 
         const char c = m_src[m_pos];
 
-        // 1. Single character operators
         if (c == '+') {
             m_pos++;
             return Token{TokenType::Plus, "+"};
@@ -129,7 +116,6 @@ class Lexer {
             return Token{TokenType::CloseParen, ")"};
         }
 
-        // 2. Identifiers & Keywords
         if (is_alpha(c)) {
             const std::size_t start = m_pos;
             while (m_pos < m_src.size() &&
@@ -146,7 +132,6 @@ class Lexer {
             return Token{TokenType::Ident, val};
         }
 
-        // 3. Numbers
         if (is_digit(c) || c == '.') {
             const std::size_t start = m_pos;
             bool has_dot = (c == '.');
@@ -192,10 +177,6 @@ class Lexer {
     std::size_t m_pos = 0;
 };
 
-// =========================================================================
-// Compile-Time Helper Collection
-// =========================================================================
-
 template <std::size_t N> struct TokenList {
     std::array<Token, N> tokens{};
     std::size_t count = 0;
@@ -224,10 +205,6 @@ constexpr auto tokenize_all(std::string_view src)
     return list;
 }
 } // namespace jit
-
-// =============================================================================
-// Compile-Time Verification Suite (The static_assert tests)
-// =============================================================================
 
 namespace {
 constexpr bool test_lexing_valid_program() {
@@ -270,7 +247,6 @@ constexpr bool test_lexing_invalid_char() {
     return !result && result.error() == jit::LexError::InvalidCharacter;
 }
 
-// These assertions run directly during compilation!
 static_assert(test_lexing_valid_program(),
               "Lexer failed to tokenize valid input program");
 static_assert(test_lexing_malformed_number(),

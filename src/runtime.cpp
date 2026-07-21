@@ -1,8 +1,8 @@
 module;
-#include <cstddef> // Added: Required for std::size_t
-#include <cstdint> // Added: Required for std::uint8_t / std::uintptr_t
+#include <cstddef>
+#include <cstdint>
 #include <cstring>
-#include <span> // Added: Required for std::span in RuntimeMemory::write
+#include <span>
 #include <stdexcept>
 
 #if defined(_WIN32)
@@ -74,4 +74,4 @@ void RuntimeMemory::make_executable() {
     }
 #endif
 }
-}
+} // namespace jit

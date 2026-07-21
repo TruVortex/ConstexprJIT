@@ -11,7 +11,6 @@ class RuntimeMemory {
     RuntimeMemory(std::size_t size);
     ~RuntimeMemory();
 
-    // Prevent copying to prevent double-free bugs on JIT pages
     RuntimeMemory(const RuntimeMemory &) = delete;
     RuntimeMemory &operator=(const RuntimeMemory &) = delete;
 
