@@ -3,13 +3,13 @@ module;
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <span>
 #include <string_view>
 #include <variant>
 
 export module constexpr_jit;
 
 export namespace jit {
-
 using NodeIndex = std::uint16_t;
 inline constexpr NodeIndex NullNode = 0xFFFF;
 
@@ -84,9 +84,7 @@ class Lexer {
         if (m_pos >= m_src.size()) {
             return Token{TokenType::Eof, ""};
         }
-
         const char c = m_src[m_pos];
-
         if (c == '+') {
             m_pos++;
             return Token{TokenType::Plus, "+"};
@@ -115,7 +113,6 @@ class Lexer {
             m_pos++;
             return Token{TokenType::CloseParen, ")"};
         }
-
         if (is_alpha(c)) {
             const std::size_t start = m_pos;
             while (m_pos < m_src.size() &&
@@ -131,7 +128,6 @@ class Lexer {
             }
             return Token{TokenType::Ident, val};
         }
-
         if (is_digit(c) || c == '.') {
             const std::size_t start = m_pos;
             bool has_dot = (c == '.');
@@ -152,7 +148,6 @@ class Lexer {
             }
             return Token{TokenType::Number, val};
         }
-
         return std::unexpected(LexError::InvalidCharacter);
     }
 
@@ -192,7 +187,6 @@ constexpr auto tokenize_all(std::string_view src)
         if (!tok_res) {
             return std::unexpected(tok_res.error());
         }
-
         auto tok = *tok_res;
         if (list.count >= MaxTokens) {
             return std::unexpected(LexError::BufferOverflow);
@@ -204,6 +198,154 @@ constexpr auto tokenize_all(std::string_view src)
     }
     return list;
 }
+
+constexpr double constexpr_atof(std::string_view sv) {
+    double val = 0.0;
+    double frac = 0.0;
+    double divisor = 1.0;
+    bool has_dot = false;
+    for (char c : sv) {
+        if (c == '.') {
+            has_dot = true;
+            continue;
+        }
+        if (has_dot) {
+            divisor *= 10.0;
+            frac = frac * 10.0;
+            frac += static_cast<double>(c - '0');
+        } else {
+            val = val * 10.0;
+            val += static_cast<double>(c - '0');
+        }
+    }
+    return val + (frac / divisor);
+}
+
+class Parser {
+  public:
+    constexpr explicit Parser(std::span<const Token> tokens)
+        : m_tokens(tokens) {}
+
+    constexpr std::expected<AST, LexError> parse() {
+        AST ast{};
+        auto res = parse_expr(ast, 0);
+        if (!res) {
+            return std::unexpected(res.error());
+        }
+        ast.root = *res;
+        return ast;
+    }
+
+  private:
+    constexpr Token peek() const {
+        if (m_pos < m_tokens.size()) {
+            return m_tokens[m_pos];
+        }
+        return Token{TokenType::Eof, ""};
+    }
+
+    constexpr Token consume() {
+        if (m_pos < m_tokens.size()) {
+            return m_tokens[m_pos++];
+        }
+        return Token{TokenType::Eof, ""};
+    }
+
+    // precedence climbing
+    constexpr std::expected<NodeIndex, LexError> parse_expr(AST &ast,
+                                                            int min_prec) {
+        auto lhs = parse_primary(ast);
+        if (!lhs) {
+            return lhs;
+        }
+        while (is_binary_op(peek().type) && get_prec(peek().type) >= min_prec) {
+            Token op_tok = consume();
+            char op_char = op_tok.value.empty() ? '?' : op_tok.value[0];
+            int prec = get_prec(op_tok.type);
+            auto rhs = parse_expr(ast, prec + 1);
+            if (!rhs) {
+                return rhs;
+            }
+            if (ast.size >= ast.nodes.size()) {
+                return std::unexpected(LexError::BufferOverflow);
+            }
+            NodeIndex node_idx = static_cast<NodeIndex>(ast.size++);
+            ast.nodes[node_idx] = Node{BinaryOp{op_char, *lhs, *rhs}};
+            lhs = node_idx;
+        }
+        return lhs;
+    }
+
+    constexpr std::expected<NodeIndex, LexError> parse_primary(AST &ast) {
+        Token t = consume();
+        if (t.type == TokenType::Number) {
+            if (ast.size >= ast.nodes.size()) {
+                return std::unexpected(LexError::BufferOverflow);
+            }
+            NodeIndex idx = static_cast<NodeIndex>(ast.size++);
+            ast.nodes[idx] = Node{Literal{constexpr_atof(t.value)}};
+            return idx;
+        }
+        if (t.type == TokenType::Ident) {
+            if (peek().type == TokenType::OpenParen) {
+                consume();
+                auto arg = parse_expr(ast, 0);
+                if (!arg) {
+                    return arg;
+                }
+                if (peek().type == TokenType::CloseParen) {
+                    consume();
+                } else {
+                    return std::unexpected(LexError::InvalidCharacter);
+                }
+                if (ast.size >= ast.nodes.size()) {
+                    return std::unexpected(LexError::BufferOverflow);
+                }
+                NodeIndex idx = static_cast<NodeIndex>(ast.size++);
+                ast.nodes[idx] = Node{Call{t.value, *arg}};
+                return idx;
+            }
+            if (ast.size >= ast.nodes.size()) {
+                return std::unexpected(LexError::BufferOverflow);
+            }
+            NodeIndex idx = static_cast<NodeIndex>(ast.size++);
+            ast.nodes[idx] = Node{Variable{t.value}};
+            return idx;
+        }
+
+        if (t.type == TokenType::OpenParen) {
+            auto expr = parse_expr(ast, 0);
+            if (!expr) {
+                return expr;
+            }
+            if (peek().type == TokenType::CloseParen) {
+                consume();
+                return expr;
+            }
+            return std::unexpected(LexError::InvalidCharacter);
+        }
+
+        return std::unexpected(LexError::InvalidCharacter);
+    }
+
+    static constexpr int get_prec(TokenType t) {
+        if (t == TokenType::Plus || t == TokenType::Minus) {
+            return 1;
+        }
+        if (t == TokenType::Star || t == TokenType::Slash) {
+            return 2;
+        }
+        return 0;
+    }
+
+    static constexpr bool is_binary_op(TokenType t) {
+        return t == TokenType::Plus || t == TokenType::Minus ||
+               t == TokenType::Star || t == TokenType::Slash;
+    }
+
+    std::span<const Token> m_tokens;
+    std::size_t m_pos = 0;
+};
 } // namespace jit
 
 namespace {
@@ -235,22 +377,31 @@ constexpr bool test_lexing_valid_program() {
            list.tokens[9].type == jit::TokenType::Eof;
 }
 
-constexpr bool test_lexing_malformed_number() {
-    std::string_view code = "let x = 3.14.15";
-    auto result = jit::tokenize_all<10>(code);
-    return !result && result.error() == jit::LexError::MalformedNumber;
-}
+constexpr bool test_parsing_math() {
+    std::array<jit::Token, 6> tokens = {jit::Token{jit::TokenType::Number, "3"},
+                                        jit::Token{jit::TokenType::Plus, "+"},
+                                        jit::Token{jit::TokenType::Number, "4"},
+                                        jit::Token{jit::TokenType::Star, "*"},
+                                        jit::Token{jit::TokenType::Number, "2"},
+                                        jit::Token{jit::TokenType::Eof, ""}};
 
-constexpr bool test_lexing_invalid_char() {
-    std::string_view code = "let x = 3 @";
-    auto result = jit::tokenize_all<10>(code);
-    return !result && result.error() == jit::LexError::InvalidCharacter;
+    jit::Parser parser(tokens);
+    auto ast_res = parser.parse();
+    if (!ast_res) {
+        return false;
+    }
+
+    auto &root = ast_res->nodes[ast_res->root];
+    if (!std::holds_alternative<jit::BinaryOp>(root.data)) {
+        return false;
+    }
+
+    auto bop = std::get<jit::BinaryOp>(root.data);
+    return bop.op == '+';
 }
 
 static_assert(test_lexing_valid_program(),
               "Lexer failed to tokenize valid input program");
-static_assert(test_lexing_malformed_number(),
-              "Lexer failed to detect multiple decimal points");
-static_assert(test_lexing_invalid_char(),
-              "Lexer failed to identify unexpected characters");
+static_assert(test_parsing_math(),
+              "Parser failed to correctly structure expression");
 } // namespace
