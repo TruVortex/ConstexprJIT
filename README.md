@@ -6,9 +6,9 @@ It parses a small mathematical language, constructs an arena-based AST, and emit
 
 The project explores several systems programming concepts:
 
-* Employs a zero-heap-allocation scanner and a precedence-climbing parser that outputs an array-backed AST at compile-time.
-* Emits raw opcode byte streams for native x86-64 SSE2 instructions. Loads IEEE 754 double constants via `std::bit_cast` and general-purpose registers.
-* Relocation placeholders for C math functions are emitted at compile time and resolved at runtime via string lookup.
+* Uses a zero-heap-allocation scanner and a precedence-climbing parser that outputs an array-backed AST.
+* Emits raw opcode byte streams for native x86-64 SSE2 instructions.
+* Relocation placeholders for C math functions are emitted at compile time and resolved at runtime.
 * Allocates read/write memory, copies the byte stream, patches relocations, and transitions the page to read/execute for W^X compliance.
 
 ---
