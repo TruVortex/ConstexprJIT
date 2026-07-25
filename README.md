@@ -1,8 +1,6 @@
 # ConstexprJIT
 
-This project is a proof-of-concept compile-time native code generator and JIT loader written in C++23. 
-
-It parses a small mathematical language, constructs an arena-based AST, and emits native x86-64 machine code entirely during compilation using `consteval`. At runtime, the application performs only executable-memory allocation, relocation, and symbol resolution before invoking the generated code directly.
+This project is a proof-of-concept compile-time native code generator and JIT loader written in C++23. It parses a small mathematical language, constructs an arena-based AST, and emits native x86-64 machine code entirely during compilation using `consteval`. At runtime, the application performs only executable-memory allocation, relocation, and symbol resolution before invoking the generated code directly.
 
 The project explores several systems programming concepts:
 
