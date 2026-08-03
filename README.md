@@ -4,10 +4,10 @@ This project is a proof-of-concept compile-time native code generator and JIT lo
 
 The project explores several systems programming concepts:
 
-* Zero-heap-allocation scanner and precedence-climbing parser
+* Implementing a zero-heap-allocation scanner and precedence-climbing parser
 * Emitting raw opcode byte streams for native x86-64 SSE2
-* Relocation placeholders which are emitted at compile time and resolved at runtime
-* W^X compliance
+* Resolving relocation placeholders at runtime which were emitted at compile time
+* Following W^X compliance
 
 ---
 
